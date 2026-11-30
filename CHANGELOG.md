@@ -4,6 +4,8 @@ All notable user-facing changes to YtHarbor starting from the end of the `v0.2.x
 
 ## [Unreleased]
 
+## [v0.3.0] - 2026-11-30
+
 ### Added
 
 - Experimental fallback support for additional public video sites via `yt-dlp`, with automatic best-quality selection (`bv*+ba/b`) alongside extracted format choices while keeping YouTube, Bilibili, Douyin, and TikTok on their dedicated paths.
