@@ -29,6 +29,7 @@ interface Props {
 export function VideoPreview(props: Props) {
   const formats = props.video.formats.filter((format) => format.kind === props.kind);
   const selected = formats.find((format) => format.id === props.formatId) ?? formats[0];
+  const supportsVideo = props.video.formats.some((format) => format.kind === "video");
   const supportsAudio = props.video.formats.some((format) => format.kind === "audio");
   return (
     <section className="preview-card fade-in">
@@ -38,18 +39,24 @@ export function VideoPreview(props: Props) {
           <span>{duration(props.video.duration)}</span>
         </div>
         <div className="video-copy">
-          <span className={`platform-tag ${props.video.platform.toLowerCase()}`}>{props.video.platform}</span>
+          <div className="platform-badges">
+            <span className={`platform-tag ${props.video.experimental ? "experimental-site" : props.video.platform.toLowerCase()}`}>{props.video.platform}</span>
+            {props.video.experimental && <span className="experimental-badge">实验性</span>}
+          </div>
           <h2>{props.video.title}</h2>
           <p>{props.video.author || "未知作者"}</p>
         </div>
       </div>
+      {props.video.experimental && (
+        <p className="experimental-note">实验性兼容网站：由 yt-dlp 通用提取，受登录、防盗链或地区限制影响可能下载失败。</p>
+      )}
 
       <div className="divider" />
       <div className="choice-grid">
         <div>
           <label className="section-label">下载类型</label>
           <div className="segmented">
-            <button className={props.kind === "video" ? "selected" : ""} onClick={() => props.onKindChange("video")}><Icon name="video" size={17} />视频</button>
+            {supportsVideo && <button className={props.kind === "video" ? "selected" : ""} onClick={() => props.onKindChange("video")}><Icon name="video" size={17} />视频</button>}
             {supportsAudio && <button className={props.kind === "audio" ? "selected" : ""} onClick={() => props.onKindChange("audio")}><Icon name="music" size={17} />仅音频</button>}
           </div>
         </div>

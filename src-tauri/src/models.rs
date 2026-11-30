@@ -17,6 +17,7 @@ pub struct VideoMetadata {
     pub id: String,
     pub url: String,
     pub platform: String,
+    pub experimental: bool,
     pub title: String,
     pub author: String,
     pub duration: Option<f64>,

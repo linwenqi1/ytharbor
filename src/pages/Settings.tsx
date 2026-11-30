@@ -86,7 +86,7 @@ export function Settings({ settings, onSaved, activeDownloadCount, updater }: Se
             {status.phase === "error" && <><div className="update-blocked error">{status.error}</div><div className="update-panel-actions"><button className="text-button" onClick={() => setShowUpdateDetails(false)}>稍后</button><button className="secondary-button compact-button" onClick={() => void (status.errorStage === "install" ? updater.installUpdate() : updater.downloadUpdate())}>重试</button></div></>}
           </div>
         )}
-        <div className="supported"><span>YouTube</span><span>Bilibili</span><span>抖音</span><span>TikTok</span><small>本地处理 · 不上传下载内容</small></div>
+        <div className="supported"><span>YouTube</span><span>Bilibili</span><span>抖音</span><span>TikTok</span><span className="experimental-tag">其他网站 · 实验性</span><small>本地处理 · 不上传下载内容</small></div>
       </section>
     </div>
   );

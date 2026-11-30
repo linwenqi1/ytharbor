@@ -23,7 +23,7 @@ export function UrlInput({ onParse, loading }: { onParse: (url: string) => Promi
         <button className="primary-button parse-button" disabled={loading}>{loading ? <><span className="spinner" />解析中</> : "解析视频"}</button>
       </div>
       {error && <p className="field-error">{error}</p>}
-      <div className="platform-hints"><span className="youtube-dot" />YouTube <span className="bilibili-dot" />Bilibili <span className="douyin-dot" />抖音 <span className="tiktok-dot" />TikTok <i>仅支持单个视频，暂不解析播放列表</i></div>
+      <div className="platform-hints"><span className="youtube-dot" />YouTube <span className="bilibili-dot" />Bilibili <span className="douyin-dot" />抖音 <span className="tiktok-dot" />TikTok <span className="experimental-dot" />其他网站（实验性）<i>仅支持单个视频，暂不解析播放列表</i></div>
     </form>
   );
 }

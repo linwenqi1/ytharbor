@@ -236,10 +236,7 @@ fn run_download(app: &AppHandle, inner: &Arc<Inner>, item: QueuedDownload, cance
         crate::models::MediaKind::Video => {
             args.extend([
                 "-f".to_owned(),
-                format!(
-                    "{}+bestaudio/{}",
-                    item.request.format_id, item.request.format_id
-                ),
+                video_format_selector(&item.request.url, &item.request.format_id),
                 "--merge-output-format".to_owned(),
                 "mp4".to_owned(),
             ]);
@@ -839,9 +836,22 @@ fn variant_output_template(template: &str, request: &DownloadRequest) -> String 
     }
 }
 
+fn video_format_selector(url: &str, format_id: &str) -> String {
+    if format_id == "generic:best" {
+        "bv*+ba/b".to_owned()
+    } else if metadata::is_official_url(url) {
+        format!("{format_id}+bestaudio/{format_id}")
+    } else {
+        format!("{format_id}+ba/{format_id}/bv*+ba/b")
+    }
+}
+
 fn download_variant(request: &DownloadRequest) -> String {
     match request.kind {
         crate::models::MediaKind::Video => {
+            if request.format_id == "generic:best" {
+                return "best".to_owned();
+            }
             let label = sanitize_variant(&request.format_label);
             if label.is_empty() {
                 format!("format-{}", sanitize_variant(&request.format_id))
@@ -992,11 +1002,13 @@ fn validate_request(request: &DownloadRequest) -> Result<(), String> {
     if request.output_directory.trim().is_empty() {
         return Err("请先选择下载目录".to_owned());
     }
-    let yt_dlp_format = request.format_id.chars().all(|c| c.is_ascii_alphanumeric() || ".+_-".contains(c));
+    let yt_dlp_format = metadata::is_safe_yt_dlp_format_id(&request.format_id);
+    let generic_best =
+        request.format_id == "generic:best" && request.kind == crate::models::MediaKind::Video;
     let douyin_format = request.format_id.strip_prefix("douyin:").is_some_and(|quality| {
         quality == "best" || quality.strip_suffix('p').is_some_and(|height| !height.is_empty() && height.bytes().all(|byte| byte.is_ascii_digit()))
     });
-    if request.format_id.len() > 100 || !(yt_dlp_format || douyin_format) {
+    if request.format_id.len() > 100 || !(yt_dlp_format || douyin_format || generic_best) {
         return Err("下载格式无效".to_owned());
     }
     if request.kind == crate::models::MediaKind::Audio
@@ -1022,7 +1034,7 @@ mod tests {
     use super::{
         classify_successful_output, existing_output_path, find_existing_native_output,
         native_output_path, open_partial_file, validate_request, variant_output_template,
-        OutputTracker, QueueState,
+        video_format_selector, OutputTracker, QueueState,
     };
     use crate::models::{DownloadRequest, DownloadTask, MediaKind, TaskStatus};
     use std::{fs, io::Write, sync::atomic::Ordering};
@@ -1422,5 +1434,34 @@ mod tests {
         );
 
         fs::remove_dir_all(directory).expect("test directory should be removed");
+    }
+
+    #[test]
+    fn validates_and_formats_generic_experimental_downloads() {
+        let mut auto = request("generic:best");
+        auto.url = "https://vimeo.com/123456".to_owned();
+        auto.format_label = "最佳画质（自动）".to_owned();
+        assert!(validate_request(&auto).is_ok());
+        assert_eq!(
+            variant_output_template("%(title)s [%(id)s] [%(quality)s].%(ext)s", &auto),
+            "%(title)s [%(id)s] [best].%(ext)s"
+        );
+        assert_eq!(
+            video_format_selector(&auto.url, &auto.format_id),
+            "bv*+ba/b"
+        );
+        assert_eq!(
+            video_format_selector(&auto.url, "hls-720"),
+            "hls-720+ba/hls-720/bv*+ba/b"
+        );
+        assert_eq!(
+            video_format_selector("https://www.youtube.com/watch?v=example", "137"),
+            "137+bestaudio/137"
+        );
+
+        let mut invalid_audio = auto.clone();
+        invalid_audio.kind = MediaKind::Audio;
+        invalid_audio.audio_format = Some("mp3".to_owned());
+        assert!(validate_request(&invalid_audio).is_err());
     }
 }

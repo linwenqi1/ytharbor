@@ -21,15 +21,16 @@ export function Home({ settings, onStart, onTaskCreated }: {
   useEffect(() => {
     if (!video) return;
     const matches = video.formats.filter((item) => item.kind === kind);
-    const preferred = matches.find((item) => item.label.includes(settings.defaultQuality));
+    const preferred = matches.find((item) => item.label === settings.defaultQuality);
     setFormatId((preferred ?? matches[0])?.id ?? "");
   }, [kind, settings.defaultQuality, video]);
 
   const parse = async (url: string) => {
     setLoading(true); setError(""); setNotice(""); setVideo(null);
     try {
-      setVideo(await parseVideo(url));
-      setKind("video");
+      const parsed = await parseVideo(url);
+      setVideo(parsed);
+      setKind(parsed.formats.some((item) => item.kind === "video") ? "video" : "audio");
     } catch (err) {
       setError(friendlyError(err));
     } finally {

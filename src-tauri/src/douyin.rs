@@ -184,6 +184,7 @@ fn as_metadata(video: ResolvedVideo) -> VideoMetadata {
         id: video.id,
         url: video.source_url,
         platform: "Douyin".to_owned(),
+        experimental: false,
         title: video.title,
         author: video.author,
         duration: video.duration,
