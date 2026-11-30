@@ -1,0 +1,100 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    name: Typecheck and build frontend
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          registry-url: https://registry.npmjs.org
+
+      - name: Install frontend dependencies
+        run: npm ci --registry=https://registry.npmjs.org --replace-registry-host=always
+
+      - name: Run TypeScript type check
+        run: npx tsc --noEmit
+
+      - name: Build frontend bundle
+        run: npm run build
+
+  backend-windows:
+    name: Clippy, unit tests, and changelog check (Windows)
+    runs-on: windows-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          registry-url: https://registry.npmjs.org
+
+      - name: Build frontend assets for Tauri context
+        run: |
+          npm ci --registry=https://registry.npmjs.org --replace-registry-host=always
+          npm run build
+
+      - name: Install Rust stable with clippy
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Restore Rust build cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: ./src-tauri -> target
+
+      # tauri-build verifies that declared externalBin sidecars exist at compile
+      # time. CI only runs clippy and unit tests, so an empty placeholder avoids
+      # downloading external binaries on every push and pull request.
+      - name: Create sidecar placeholder for Tauri build script
+        shell: pwsh
+        run: New-Item -ItemType File -Path src-tauri/binaries/yt-dlp-x86_64-pc-windows-msvc.exe -Force | Out-Null
+
+      - name: Run Rust clippy static analysis
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+
+      - name: Run Rust unit tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Verify release changelog script
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $entry = (& ./scripts/extract-changelog.ps1 -Tag v0.2.4) -join "`n"
+          if ([string]::IsNullOrWhiteSpace($entry)) {
+            throw "Expected non-empty changelog entry for v0.2.4"
+          }
+          $missingFailed = $false
+          try {
+            & ./scripts/extract-changelog.ps1 -Tag v99.99.99 | Out-Null
+          } catch {
+            $missingFailed = $true
+          }
+          if (-not $missingFailed) {
+            throw "Expected extract-changelog.ps1 to fail for an unknown tag"
+          }

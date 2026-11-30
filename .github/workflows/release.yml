@@ -46,6 +46,32 @@ jobs:
         shell: pwsh
         run: ./scripts/prepare-windows.ps1 -Target x86_64-pc-windows-msvc
 
+      - name: Extract English changelog for this tag
+        id: changelog
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $notes = (& ./scripts/extract-changelog.ps1 -Tag $env:RELEASE_TAG) -join "`n"
+          $notesPath = Join-Path $env:RUNNER_TEMP "release-notes.md"
+          Set-Content -Path $notesPath -Value $notes -Encoding utf8NoBOM
+
+          $releaseBody = @(
+            "## Windows Installers"
+            ""
+            'Download the `-setup.exe` installer. Future versions can then be installed directly from YtHarbor''s settings page.'
+            ""
+            "## Changelog"
+            ""
+            $notes
+          ) -join "`n"
+
+          $delimiter = "EOF_$([Guid]::NewGuid().ToString('N'))"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "body<<$delimiter"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value $releaseBody
+          Add-Content -Path $env:GITHUB_OUTPUT -Value $delimiter
+
       - name: Build installers and publish the matching GitHub Release
         uses: tauri-apps/tauri-action@v1
         env:
@@ -54,25 +80,19 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: YtHarbor ${{ github.ref_name }}
-          releaseBody: |
-            ## Windows installers
-
-            Download the `-setup.exe` installer. Future versions can then be installed from YtHarbor's settings page.
-
-            ## Changelog
-
-            GitHub automatically generates the changelog below from changes since the previous release.
+          releaseBody: ${{ steps.changelog.outputs.body }}
           releaseDraft: false
           prerelease: false
-          generateReleaseNotes: true
+          generateReleaseNotes: false
           uploadUpdaterJson: true
           updaterJsonPreferNsis: true
           args: --bundles nsis --config src-tauri/tauri.release.conf.json
 
       # Keep latest.json pointing at public browser download URLs instead of
       # api.github.com asset URLs so older installed versions (such as v0.2.3
-      # and v0.2.4) can update without hitting API header checks or rate limits.
-      - name: Rewrite updater manifest to browser download URLs
+      # and v0.2.4) can update without hitting API header checks or rate limits,
+      # and populate its notes with the clean English changelog entry.
+      - name: Finalize updater manifest
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -106,6 +126,13 @@ jobs:
             if ([string]$platform.Value.url -like "https://api.github.com/*") {
               throw "Updater manifest still contains an API asset URL for $($platform.Name): $($platform.Value.url)"
             }
+          }
+
+          $notesPath = Join-Path $env:RUNNER_TEMP "release-notes.md"
+          $notes = (Get-Content -Raw -Encoding utf8 $notesPath).Trim()
+          if ([string]$manifest.notes -ne $notes) {
+            $manifest.notes = $notes
+            $changed = $true
           }
 
           if ($changed) {

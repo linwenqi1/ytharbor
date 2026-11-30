@@ -72,8 +72,8 @@ scripts/               第三方工具准备脚本
 
 ```bash
 npm run build
-cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
-cargo check --manifest-path src-tauri/Cargo.toml
+cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
 涉及下载流程时，还应手动检查受影响平台的公开单视频链接，并覆盖：
@@ -114,11 +114,12 @@ Pull Request 应说明：
 
 ## 维护者发布流程
 
-发布前同步更新以下版本位置：
+发布前同步更新以下版本与更新日志位置：
 
 - `package.json` 与 `package-lock.json`
 - `src-tauri/Cargo.toml` 与 `src-tauri/Cargo.lock`
 - `src-tauri/tauri.conf.json`
+- `CHANGELOG.md`（使用英文新增对应版本章节 `## [vX.Y.Z] - YYYY-MM-DD`，发布工作流会自动提取并写入 GitHub Release 与 `latest.json`）
 
 确认前端构建、Rust 检查和 Windows 安装包测试通过后，创建发布提交和带注释的标签：
 
