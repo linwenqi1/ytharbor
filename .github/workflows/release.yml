@@ -68,3 +68,48 @@ jobs:
           uploadUpdaterJson: true
           updaterJsonPreferNsis: true
           args: --bundles nsis --config src-tauri/tauri.release.conf.json
+
+      # Keep latest.json pointing at public browser download URLs instead of
+      # api.github.com asset URLs so older installed versions (such as v0.2.3
+      # and v0.2.4) can update without hitting API header checks or rate limits.
+      - name: Rewrite updater manifest to browser download URLs
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
+
+          $releaseJson = gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/$env:RELEASE_TAG"
+          if ($LASTEXITCODE -ne 0) { throw "Failed to fetch release metadata for $env:RELEASE_TAG" }
+          $release = $releaseJson | ConvertFrom-Json
+
+          $urlMap = @{}
+          foreach ($asset in $release.assets) {
+            $urlMap[$asset.url] = $asset.browser_download_url
+          }
+
+          $manifestPath = Join-Path $env:RUNNER_TEMP "latest.json"
+          gh release download $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY --pattern latest.json --dir $env:RUNNER_TEMP --clobber
+          if ($LASTEXITCODE -ne 0) { throw "Failed to download latest.json from $env:RELEASE_TAG" }
+
+          $manifest = Get-Content -Raw -Encoding utf8 $manifestPath | ConvertFrom-Json
+          $changed = $false
+          foreach ($platform in $manifest.platforms.PSObject.Properties) {
+            $currentUrl = [string]$platform.Value.url
+            if ($urlMap.ContainsKey($currentUrl)) {
+              $platform.Value.url = $urlMap[$currentUrl]
+              $changed = $true
+            }
+            if ([string]$platform.Value.url -like "https://api.github.com/*") {
+              throw "Updater manifest still contains an API asset URL for $($platform.Name): $($platform.Value.url)"
+            }
+          }
+
+          if ($changed) {
+            $manifest | ConvertTo-Json -Depth 10 | Set-Content -Path $manifestPath -Encoding utf8NoBOM
+            gh release upload $env:RELEASE_TAG $manifestPath --repo $env:GITHUB_REPOSITORY --clobber
+            if ($LASTEXITCODE -ne 0) { throw "Failed to upload rewritten latest.json to $env:RELEASE_TAG" }
+          }

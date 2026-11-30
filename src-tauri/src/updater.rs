@@ -7,7 +7,7 @@ use std::{
 };
 
 use reqwest::{
-    header::{ACCEPT_ENCODING, CONTENT_RANGE, RANGE},
+    header::{HeaderMap, HeaderValue, ACCEPT, ACCEPT_ENCODING, CONTENT_RANGE, RANGE, USER_AGENT},
     StatusCode,
 };
 use serde::{Deserialize, Serialize};
@@ -121,6 +121,21 @@ fn range_total(value: &str, offset: u64) -> Option<Option<u64>> {
     Some(total)
 }
 
+fn download_headers(current_version: &str, offset: u64) -> HeaderMap {
+    let mut headers = HeaderMap::new();
+    headers.insert(ACCEPT, HeaderValue::from_static("application/octet-stream"));
+    headers.insert(ACCEPT_ENCODING, HeaderValue::from_static("identity"));
+    let user_agent = HeaderValue::from_str(&format!("YtHarbor/{current_version}"))
+        .unwrap_or_else(|_| HeaderValue::from_static("YtHarbor"));
+    headers.insert(USER_AGENT, user_agent);
+    if offset > 0 {
+        if let Ok(range) = HeaderValue::from_str(&format!("bytes={offset}-")) {
+            headers.insert(RANGE, range);
+        }
+    }
+    headers
+}
+
 async fn download_once(
     update: &Update,
     part: &PathBuf,
@@ -133,12 +148,9 @@ async fn download_once(
         .connect_timeout(STALL_TIMEOUT)
         .build()
         .map_err(|error| error.to_string())?;
-    let mut request = client
+    let request = client
         .get(update.download_url.clone())
-        .header(ACCEPT_ENCODING, "identity");
-    if offset > 0 {
-        request = request.header(RANGE, format!("bytes={offset}-"));
-    }
+        .headers(download_headers(&update.current_version, offset));
     let mut response = tokio::time::timeout(STALL_TIMEOUT, request.send())
         .await
         .map_err(|_| "连接更新服务器超时".to_owned())?
@@ -269,7 +281,8 @@ pub fn install_update(app: AppHandle, state: State<'_, UpdateState>) -> Result<(
 
 #[cfg(test)]
 mod tests {
-    use super::range_total;
+    use super::{download_headers, range_total};
+    use reqwest::header::{ACCEPT, ACCEPT_ENCODING, RANGE, USER_AGENT};
 
     #[test]
     fn range_must_start_at_cached_offset_and_fit_total() {
@@ -277,5 +290,17 @@ mod tests {
         assert_eq!(range_total("bytes 0-2047/4096", 1024), None);
         assert_eq!(range_total("bytes 1024-4096/4096", 1024), None);
         assert_eq!(range_total("bytes 1024-1000/4096", 1024), None);
+    }
+
+    #[test]
+    fn download_headers_include_user_agent_octet_stream_and_optional_range() {
+        let initial = download_headers("0.2.4", 0);
+        assert_eq!(initial.get(USER_AGENT).unwrap(), "YtHarbor/0.2.4");
+        assert_eq!(initial.get(ACCEPT).unwrap(), "application/octet-stream");
+        assert_eq!(initial.get(ACCEPT_ENCODING).unwrap(), "identity");
+        assert!(initial.get(RANGE).is_none());
+
+        let resumed = download_headers("0.2.4", 4096);
+        assert_eq!(resumed.get(RANGE).unwrap(), "bytes=4096-");
     }
 }
